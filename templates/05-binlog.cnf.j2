@@ -1,0 +1,20 @@
+[mysqld]
+log-bin = mysql-bin
+#expire-logs-days = 7 # этот параметр является неправильным в современной версии Percona
+max-binlog-size = 16M
+binlog-format = "ROW"
+
+# GTID replication config
+log-slave-updates = On
+gtid-mode = On
+enforce-gtid-consistency = On
+{% if read_only | bool %}
+read-only = On
+{% endif %}
+
+{% if replicate_ignore_tables | length > 0 %}
+# Эта часть только для слэйва - исключаем репликацию таблиц
+{% for t in replicate_ignore_tables %}
+replicate-ignore-table={{ t }}
+{% endfor %}
+{% endif %}

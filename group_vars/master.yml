@@ -1,0 +1,4 @@
+---
+server_id: 1
+read_only: false
+replicate_ignore_tables: []

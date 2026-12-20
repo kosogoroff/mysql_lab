@@ -1,0 +1,3 @@
+---
+percona_release_rpm: "https://repo.percona.com/yum/percona-release-latest.noarch.rpm"
+percona_repo: "ps-97-lts"

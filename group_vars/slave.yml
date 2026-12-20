@@ -1,0 +1,6 @@
+---
+server_id: 2
+read_only: true
+replicate_ignore_tables:
+  - bet.events_on_demand
+  - bet.v_same_event

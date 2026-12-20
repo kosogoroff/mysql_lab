@@ -1,0 +1,100 @@
+---
+- name: Install and configure Percona Server for MySQL
+  hosts: mysql_servers
+  become: true
+
+  tasks:
+    - name: Show available MySQL modules (informational)
+      ansible.builtin.command: dnf module list mysql
+      register: mysql_modules
+      changed_when: false
+
+    - name: Disable default MySQL module
+      ansible.builtin.command: dnf -y module disable mysql
+      register: module_disable
+      changed_when: "'Disabling' in module_disable.stdout"
+      failed_when: >-
+        module_disable.rc != 0 and
+        'not' not in module_disable.stdout | lower
+
+    - name: Install percona-release repository package
+      ansible.builtin.dnf:
+        name: "{{ percona_release_rpm }}"
+        state: present
+        disable_gpg_check: true
+
+    - name: Import Percona GPG key
+      ansible.builtin.rpm_key:
+        state: present
+        key: /etc/pki/rpm-gpg/PERCONA-PACKAGING-KEY
+
+    - name: Enable Percona PS repository
+      ansible.builtin.command: percona-release enable-only {{ percona_repo }} release
+      register: percona_enable
+      changed_when: "'enabled' in percona_enable.stdout | lower"
+
+    - name: Install Percona Server
+      ansible.builtin.dnf:
+        name: percona-server-server
+        state: present
+
+    - name: Ensure !includedir /etc/my.cnf.d/ is present in /etc/my.cnf
+      ansible.builtin.lineinfile:
+        path: /etc/my.cnf
+        line: "!includedir /etc/my.cnf.d/"
+        state: present
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart mysqld
+
+    - name: Ensure /etc/my.cnf.d exists
+      ansible.builtin.file:
+        path: /etc/my.cnf.d
+        state: directory
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Deploy base config (server-id)
+      ansible.builtin.template:
+        src: templates/01-base.cnf.j2
+        dest: /etc/my.cnf.d/01-base.cnf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart mysqld
+
+    - name: Deploy binlog/GTID config
+      ansible.builtin.template:
+        src: templates/05-binlog.cnf.j2
+        dest: /etc/my.cnf.d/05-binlog.cnf
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart mysqld
+
+    - name: Deploy shared config files
+      ansible.builtin.copy:
+        src: "files/{{ item }}"
+        dest: "/etc/my.cnf.d/{{ item }}"
+        owner: root
+        group: root
+        mode: "0644"
+      loop:
+        - 02-max-connections.cnf
+        - 03-performance.cnf
+        - 04-slow-query.cnf
+      notify: Restart mysqld
+
+    - name: Ensure mysqld is enabled and started
+      ansible.builtin.systemd:
+        name: mysqld
+        enabled: true
+        state: started
+
+  handlers:
+    - name: Restart mysqld
+      ansible.builtin.service:
+        name: mysqld
+        state: restarted
